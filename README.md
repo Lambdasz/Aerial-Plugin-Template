@@ -1,50 +1,7 @@
-# Plugin Template
+# Plugin Specification Reference
 
-Canonical starter template for analytical plugins in the **Aerial Analytics Platform**. Copy this repository, rename it, and edit `plugin.yaml` to start a new plugin. It is a Python plugin: `main.py` reads the payload, returns sample metrics, and shows the two CLI modes every plugin must implement.
+This directory contains the canonical starter template for analytical plugins in the **Aerial Analytics Platform**.
 
-- **Plugin ID:** `template-analysis-plugin`
-- **Category:** `vegetation`
-- **Runtime:** Python (`main.py`, Python ≥ 3.10)
-- **Platform module:** Module 2 (Extension System)
-- **Tags:** `demo` — the app discovers demo plugins **disabled**
-
-[![Python](https://img.shields.io/badge/Python-%3E%3D3.10-8B0000?style=for-the-badge&logo=python&logoColor=white)](https://python.org)
-[![PyYAML](https://img.shields.io/badge/PyYAML-6-D2691E?style=for-the-badge&logo=yaml&logoColor=white)](https://pyyaml.org/)
-[![check-jsonschema](https://img.shields.io/badge/check--jsonschema-validate-8B0000?style=for-the-badge&logo=json&logoColor=white)](https://check-jsonschema.readthedocs.io/)
-[![Module 2](https://img.shields.io/badge/Module-2-D2691E?style=for-the-badge&logo=leaflet&logoColor=white)](https://github.com/Lambdasz/Aerial-Analytics-Platform)
-[![Release](https://img.shields.io/github/v/release/Lambdasz/Aerial-Plugin-Template?style=for-the-badge&color=8B0000&label=release)](https://github.com/Lambdasz/Aerial-Plugin-Template/releases)
-[![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-D2691E?style=for-the-badge&logo=opensourceinitiative&logoColor=white)](LICENSE.md)
-
-## Table of Contents
-
-<!-- prettier-ignore-start -->
-<!-- TOC -->
-* [Plugin Template](#plugin-template)
-  * [Table of Contents](#table-of-contents)
-  * [Validating Your Manifest & Execution I/O](#validating-your-manifest--execution-io)
-  * [Field Reference (Unified `plugin.yaml` & Execution I/O)](#field-reference-unified-pluginyaml--execution-io)
-  * [Python Entrypoint Implementation (`main.py`)](#python-entrypoint-implementation-mainpy)
-  * [Sibling Plugins](#sibling-plugins)
-  * [Copyright & License](#copyright--license)
-  * [Contributors](#contributors)
-<!-- TOC -->
-<!-- prettier-ignore-end -->
-
-The template returns sample metrics, so its `plugin.yaml` carries the `demo` tag and the app discovers it **disabled**. Remove that tag from your own plugin's `metadata.tags`, or it will start disabled too.
-
-Each plugin declares its identity, runtime configuration, UI parameters, input requirements, output specification, and optional example fixtures in a single unified **`plugin.yaml`** contract:
-
-```text
-<your_plugin>/
-├── plugin.yaml            # Unified contract: metadata, runtime, parameters, inputs, outputs, execution, examples
-├── main.py                # Plugin Python entrypoint script
-├── requirements.txt       # Python dependencies (includes pyyaml>=6.0)
-└── README.md              # Plugin documentation
-```
-
-The platform schemas live in the [platform repository](https://github.com/Lambdasz/Aerial-Analytics-Platform/tree/main/schemas): `plugin.schema.yaml`, `execution_payload.schema.yaml` and `execution_result.schema.yaml`.
-
----
 The template returns sample metrics, so its `plugin.yaml` carries the `demo` tag and the app discovers it **disabled**. Remove that tag from your own plugin's `metadata.tags`, or it will start disabled too.
 
 Each plugin declares its identity, runtime configuration, UI parameters, input requirements, output specification, and optional example fixtures in a single unified **`plugin.yaml`** contract:
@@ -435,27 +392,3 @@ python plugins/template/main.py \
 # 3. Validate generated output against schema
 check-jsonschema --schemafile schemas/execution_result.schema.yaml /tmp/test_result.yaml
 ```
-
----
-
-## Sibling Plugins
-
-- [RGB Vegetation Detection](https://github.com/Lambdasz/Aerial-Plugin-RGB-Vegetation-Detection)
-- [RGB Land-Cover Classification](https://github.com/Lambdasz/Aerial-Plugin-RGB-Landcover-Classification)
-- [Vegetation Coverage Analytics](https://github.com/Lambdasz/Aerial-Plugin-Vegetation-Coverage-Analytics)
-- [Vegetation Condition Analysis](https://github.com/Lambdasz/Aerial-Plugin-Vegetation-Condition-Analysis)
-- [Tree Detection](https://github.com/Lambdasz/Aerial-Plugin-Tree-Detection)
-
-## Copyright & License
-
-Copyright © 2026 Lambdaz.
-
-This plugin is licensed under the GNU General Public License v3.0 or later. See [LICENSE.md](LICENSE.md).
-
-## Contributors
-
-<p>
-  <a href="https://github.com/muhammadzaini213" title="muhammadzaini213"><img src="https://avatars.githubusercontent.com/u/163093916?s=64&v=4" width="48" height="48" alt="muhammadzaini213"></a>
-</p>
-
-Everyone who contributed to this plugin is listed in its [contributors graph](https://github.com/Lambdasz/Aerial-Plugin-Template/graphs/contributors). Platform-wide credits are in the [organization profile](https://github.com/Lambdasz) and the [platform repository](https://github.com/Lambdasz/Aerial-Analytics-Platform/graphs/contributors).
