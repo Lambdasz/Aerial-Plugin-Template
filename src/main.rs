@@ -1,12 +1,21 @@
-use serde_json::{json, Value as JsonValue};
-use serde_yaml::Value as YamlValue;
-use std::fs;
-use std::path::{Path, PathBuf};
+//! Command-line entry point of the template plugin.
+//!
+//! ```text
+//! main --healthcheck
+//! main --input <payload.yaml> --output <result.yaml>
+//! ```
+
+use std::path::Path;
 use std::process::ExitCode;
 use std::time::Instant;
 
-const USAGE: &str = "Usage:\n  main --healthcheck\n  main --input <payload.yaml> --output <result.yaml>";
+use serde_json::Value;
+use template_plugin::{analyze, execution_id, failure, healthcheck_info};
 
+const USAGE: &str =
+    "Usage:\n  main --healthcheck\n  main --input <payload.yaml> --output <result.yaml>";
+
+/// The value after `flag` in the argument list.
 fn flag_value<'a>(args: &'a [String], flag: &str) -> Option<&'a str> {
     args.iter()
         .position(|arg| arg == flag)
@@ -14,128 +23,55 @@ fn flag_value<'a>(args: &'a [String], flag: &str) -> Option<&'a str> {
         .map(String::as_str)
 }
 
-fn manifest_path() -> Option<PathBuf> {
-    let executable = std::env::current_exe().ok()?;
-    Some(executable.parent()?.parent()?.join("plugin.yaml"))
+/// One progress line on stdout; the app shows it in the task panel.
+fn progress(job_id: &str, percent: u8, stage: &str) {
+    println!(r#"PROGRESS: {{"job_id":"{job_id}","percent":{percent},"stage":"{stage}"}}"#);
 }
 
-fn manifest_identity() -> (String, String) {
-    let defaults = ("template-analysis-plugin".to_owned(), "1.2.0".to_owned());
-    let Some(path) = manifest_path() else {
-        return defaults;
-    };
-    let Ok(contents) = fs::read_to_string(path) else {
-        return defaults;
-    };
-    let Ok(manifest) = serde_yaml::from_str::<YamlValue>(&contents) else {
-        return defaults;
-    };
-    let metadata = manifest.get("metadata");
-    let id = metadata
-        .and_then(|value| value.get("id"))
-        .and_then(YamlValue::as_str)
-        .unwrap_or(&defaults.0)
-        .to_owned();
-    let version = metadata
-        .and_then(|value| value.get("version"))
-        .and_then(YamlValue::as_str)
-        .unwrap_or(&defaults.1)
-        .to_owned();
-    (id, version)
+fn read_payload(path: &Path) -> Result<Value, String> {
+    let text = std::fs::read_to_string(path)
+        .map_err(|error| format!("could not read payload: {error}"))?;
+    serde_yaml::from_str(&text).map_err(|error| format!("could not parse payload YAML: {error}"))
 }
 
-fn healthcheck() -> ExitCode {
-    let (plugin_id, version) = manifest_identity();
-    println!(
-        "{}",
-        json!({
-            "status": "healthy",
-            "plugin_id": plugin_id,
-            "version": version,
-            "runtime": "binary"
-        })
-    );
-    ExitCode::SUCCESS
-}
-
-fn write_result(path: &Path, result: &JsonValue) -> Result<(), String> {
+fn write_result(path: &Path, result: &Value) -> Result<(), String> {
     let yaml = serde_yaml::to_string(result).map_err(|error| error.to_string())?;
-    fs::write(path, yaml).map_err(|error| format!("could not write result: {error}"))
+    std::fs::write(path, yaml).map_err(|error| format!("could not write result: {error}"))
 }
 
-fn run_analysis(input: &Path, output: &Path) -> ExitCode {
+fn run(input: &Path, output: &Path) -> ExitCode {
     let started = Instant::now();
-    let payload = match fs::read_to_string(input)
-        .map_err(|error| format!("could not read payload: {error}"))
-        .and_then(|text| {
-            serde_yaml::from_str::<YamlValue>(&text)
-                .map_err(|error| format!("could not parse payload YAML: {error}"))
-        })
-    {
-        Ok(payload) => payload,
-        Err(error) => {
-            eprintln!("{error}");
-            let result = failure_result("unknown", started.elapsed().as_millis() as u64, &error);
-            if let Err(write_error) = write_result(output, &result) {
-                eprintln!("{write_error}");
-            }
-            return ExitCode::FAILURE;
+    let elapsed = || started.elapsed().as_millis() as u64;
+    let result = match read_payload(input) {
+        Ok(payload) => {
+            let id = execution_id(&payload).to_owned();
+            progress(&id, 10, "reading_image");
+            let result = analyze(&payload, elapsed);
+            progress(&id, 100, "done");
+            result
         }
+        Err(error) => failure("exec_unknown", elapsed(), &error),
     };
-
-    let execution_id = payload
-        .get("execution_id")
-        .and_then(YamlValue::as_str)
-        .unwrap_or("exec_unknown");
-    let parameters = payload.get("parameters");
-    let sample_value = parameters
-        .and_then(|value| value.get("example_number"))
-        .and_then(YamlValue::as_f64)
-        .unwrap_or(0.5);
-    let sample_enabled = parameters
-        .and_then(|value| value.get("example_boolean"))
-        .and_then(YamlValue::as_bool)
-        .unwrap_or(true);
-    let sample_count = if sample_enabled { 128 } else { 0 };
-    let result = json!({
-        "execution_id": execution_id,
-        "status": "success",
-        "execution_time_ms": started.elapsed().as_millis() as u64,
-        "metrics": {
-            "primary_metric": sample_value * 100.0,
-            "count_metric": sample_count
-        },
-        "artifacts": {},
-        "error": null
-    });
-
-    match write_result(output, &result) {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(error) => {
-            eprintln!("{error}");
-            ExitCode::FAILURE
-        }
+    if let Err(error) = write_result(output, &result) {
+        eprintln!("{error}");
+        return ExitCode::FAILURE;
     }
-}
-
-fn failure_result(execution_id: &str, elapsed_ms: u64, error: &str) -> JsonValue {
-    json!({
-        "execution_id": execution_id,
-        "status": "failure",
-        "execution_time_ms": elapsed_ms,
-        "metrics": {},
-        "artifacts": {},
-        "error": error
-    })
+    if result["status"] == "success" {
+        ExitCode::SUCCESS
+    } else {
+        eprintln!("{}", result["error"].as_str().unwrap_or("analysis failed"));
+        ExitCode::FAILURE
+    }
 }
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.iter().any(|arg| arg == "--healthcheck") {
-        return healthcheck();
+        println!("{}", healthcheck_info());
+        return ExitCode::SUCCESS;
     }
     match (flag_value(&args, "--input"), flag_value(&args, "--output")) {
-        (Some(input), Some(output)) => run_analysis(Path::new(input), Path::new(output)),
+        (Some(input), Some(output)) => run(Path::new(input), Path::new(output)),
         _ => {
             eprintln!("{USAGE}");
             ExitCode::FAILURE

@@ -1,14 +1,28 @@
 [package]
 name = "template-analysis-plugin"
-version = "1.2.0"
+version = "1.3.0"
 edition = "2021"
 rust-version = "1.82"
-description = "Canonical binary starter template for Aerial Analytics Platform plugins"
+description = "Starter template for Aerial Analytics Platform plugins"
+license = "GPL-3.0-or-later"
+
+[lib]
+name = "template_plugin"
+path = "src/lib.rs"
 
 [[bin]]
 name = "main"
 path = "src/main.rs"
 
+# Cargo features the shipped build needs, read by the Build workflow
+# (for example ["onnx"] for a plugin that runs an ONNX model).
+[package.metadata.aap]
+release-features = []
+
 [dependencies]
-serde_json = "1"
+# Shared WGS84 geometry of the platform. Pin it to a commit of the main
+# repository so every plugin computes footprints and AOI masks the same way.
+aap-geo = { git = "https://github.com/Lambdasz/Aerial-Analytics-Platform", rev = "bab0a3639db8fb4a85f70500f1a427beea56005b" }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "tiff"] }
+serde_json = { version = "1", features = ["preserve_order"] }
 serde_yaml = "0.9"

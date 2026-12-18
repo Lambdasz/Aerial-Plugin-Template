@@ -1,66 +1,99 @@
 # Aerial Analytics Plugin Template
 
-Canonical Rust binary starter for plugins that run in the Aerial Analytics Platform.
-It returns sample metrics, carries the `demo` tag, and is discovered disabled by default.
+Starter for a new analysis plugin of the
+[Aerial Analytics Platform](https://github.com/Lambdasz/Aerial-Analytics-Platform). It has the
+same layout, checks and release workflow as the platform's own plugins, so a plugin made from it
+installs, runs and ships the same way. Its analysis is a sample: it reads the image and its
+ground footprint and reports a few metrics.
 
 - **Plugin ID:** `template-analysis-plugin`
-- **Version:** `1.2.0`
+- **Version:** `1.3.0`
 - **Runtime:** Rust binary (`bin/main`)
+- Carries the `demo` tag, so the app installs it disabled.
+
+## What is in it
+
+| Path                         | What it does                                                                                                                           |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `plugin.yaml`                | The plugin's whole contract: identity, runtime, parameters, inputs, outputs and an example payload.                                   |
+| `src/lib.rs`                 | The analysis (`analyze`) and the health check. Replace the sample metrics here.                                                         |
+| `src/main.rs`                | The command line: reads `payload.yaml`, prints `PROGRESS:` lines, writes `result.yaml`.                                                 |
+| `src/contract_check.rs`      | Checks parameters against `plugin.yaml` and rejects incomplete JPEGs. Shared verbatim with the other RGB plugins; do not edit it here. |
+| `testdata/`                  | JPEG fixtures for `contract_check.rs`'s tests.                                                                                         |
+| `Cargo.toml`                 | Depends on `aap-geo`, the platform's shared geometry, pinned to a commit of the main repository.                                      |
+| `.github/workflows/build.yml` | Tests and Clippy on every push, plugin zips for Linux, macOS and Windows, and a GitHub release for a `v*` tag.                        |
 
 ## Start a plugin
 
-Copy this repository, then edit `plugin.yaml`:
+1. Click **Use this template** on GitHub (or fork the repository), and name the new repository
+   `Aerial-Plugin-<Name>`.
+2. In `plugin.yaml`, set `metadata.id`, `name`, `version`, `description`, `category` and `tags`.
+   The id must be unique; it names the plugin's folder in the app and its stored results.
+   Remove `demo` from `tags` when the plugin should start enabled.
+3. In `Cargo.toml`, set `name`, `version` (the same as `plugin.yaml`) and `description`, and the
+   library `name`. Rename `template_plugin` in `src/main.rs` to match.
+4. Add the plugin's settings under `parameters` and its results under `outputs`. The app checks
+   requests against them before the plugin starts, and `contract_check.rs` checks them again.
+5. Replace `sample_metrics` in `src/lib.rs` with the analysis. Keep the image check and use
+   `aap_geo` for anything spatial (`resolve_photo_bounds`, `aoi_polygons`,
+   `polygons_pixel_mask`, pixel ↔ lon/lat) instead of writing your own.
+6. If the shipped build needs Cargo features, list them under
+   `[package.metadata.aap] release-features` in `Cargo.toml`. The workflow builds with them.
+7. Model weights are never put in the zip. List them under `assets:` in `plugin.yaml` (an `https`
+   URL, `sha256` and `size_bytes`); the app downloads them after the user agrees and passes their
+   folder in `AAP_PLUGIN_ASSETS_DIR`. Report `unhealthy` from the health check while they are
+   missing.
 
-1. Set `metadata.id`, `name`, `version`, `description`, and the category and tags.
-2. Remove `demo` from `metadata.tags` when the plugin is ready to be enabled by default.
-3. Add the plugin's user-facing settings under `parameters`.
-4. Declare returned metric and artifact keys under `outputs`.
-5. Replace the sample calculation in `src/main.rs` with the plugin's analysis.
+To follow a newer `aap-geo`, change its `rev` in `Cargo.toml` to a later commit of the main
+repository and run `cargo update -p aap-geo`.
 
-Keep the command-line contract: `--healthcheck` must return success when the plugin is
-ready, and `--input <payload.yaml> --output <result.yaml>` must read an execution payload
-and write an execution result. The example implementation reads and writes YAML and reports
-sample values; it does not analyze the input image or create artifacts.
+## The command-line contract
 
-## Build and run
-
-Install Rust using [rustup](https://rustup.rs/), then build for the operating system and
-architecture where the plugin will run:
-
-```bash
-cargo build --release --bin main
-mkdir -p bin
-cp target/release/main bin/main
+```text
+main --healthcheck
+main --input <payload.yaml> --output <result.yaml>
 ```
 
-On Windows, copy `target/release/main.exe` to `bin/main.exe`. Keep the binary executable on
-Linux and macOS. The manifest entrypoint is `bin/main` (the platform adds `.exe` on Windows).
+`--healthcheck` prints one JSON object with `status` (`healthy` or `unhealthy`), `plugin_id`,
+`version` and `runtime`. A run reads the execution payload, may print
+`PROGRESS: {"job_id": "...", "percent": 40, "stage": "..."}` lines, and writes a result with
+`execution_id`, `status`, `execution_time_ms`, `metrics`, `artifacts` and `error`. Artifacts go
+in the payload's `output_dir`. The schemas are in the main repository's
+[`schemas/`](https://github.com/Lambdasz/Aerial-Analytics-Platform/tree/main/schemas) folder.
 
-Run the health check:
+The app sends image bounds as an unrotated north-up box; pick them with
+`aap_geo::resolve_photo_bounds`, which applies the order every plugin uses: the `image_bounds`
+parameter, the AOI, `target.metadata.bounds`, then GPS and GSD.
+
+## Build and test
+
+Install Rust with [rustup](https://rustup.rs/), then:
 
 ```bash
+cargo test
+cargo clippy --all-targets -- -D warnings
+cargo build --release --bin main
+mkdir -p bin && cp target/release/main bin/main
 ./bin/main --healthcheck
 ```
 
-To test analysis, extract `examples.payload` from `plugin.yaml` to a YAML file and run:
+On Windows the binary is `target/release/main.exe`, copied to `bin/main.exe`.
+
+To try a run, save the `examples.payload` block of `plugin.yaml` as `payload.yaml`, point
+`target.image_path` at a photo, and run `./bin/main --input payload.yaml --output result.yaml`.
+
+## Release
+
+Set the same version in `plugin.yaml` and `Cargo.toml`, merge, then push a matching tag:
 
 ```bash
-./bin/main --input payload.yaml --output result.yaml
+git tag v1.3.0
+git push origin v1.3.0
 ```
 
-The manifest and execution payload/result follow the platform schemas in the
-[Aerial Analytics Platform repository](https://github.com/Lambdasz/Aerial-Analytics-Platform/tree/main/schemas).
-
-## Package a plugin
-
-Build a separate plugin bundle for each supported operating system and architecture. Put
-`plugin.yaml` at the ZIP root and include the matching executable at `bin/main` (or
-`bin/main.exe` on Windows), plus any runtime assets your plugin needs. Do not include Rust's
-`target/` directory, source-only training files, or large model weights. Declare downloadable
-weights under `assets:` in `plugin.yaml` so the app can ask before downloading them.
-
-Install the ZIP through **Plugin Manager → Install plugin**. The plugin process receives an
-execution payload and writes its result to the path supplied by the app.
+The **Build** workflow refuses a tag that does not match `plugin.yaml`, builds the plugin on
+Linux, macOS and Windows, and attaches one zip per platform to the GitHub release, named
+`<id>-<version>-<os>-<arch>.zip`. Users install a zip from **Plugin Manager → Install plugin**.
 
 ## License
 
